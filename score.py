@@ -63,15 +63,6 @@ AI Exposure measures: how much will AI reshape this occupation? Consider both \
 direct effects (AI automating tasks currently done by humans) and indirect \
 effects (AI making each worker so productive that fewer are needed).
 
-A key signal is whether the job's work product is fundamentally digital. If \
-the job can be done entirely from a home office on a computer - writing, \
-coding, analyzing, communicating - then AI exposure is inherently high (7+), \
-because AI capabilities in digital domains are advancing rapidly. Even if \
-today's AI cannot handle every aspect of such a job, the trajectory is steep \
-and the ceiling is very high. Conversely, jobs requiring physical presence, \
-manual skill, or real-time human interaction in the physical world have a \
-natural barrier to AI exposure.
-
 Use these anchors to calibrate your score:
 
 - 0-1: Minimal exposure. The work is almost entirely physical, hands-on, or \
