@@ -48,6 +48,15 @@ def main():
         "suppressed_cells_2024",
         "missing_cells_2024",
         "median_pay_annual",
+        "gender_source_year",
+        "gender_male_jobs",
+        "gender_female_jobs",
+        "gender_total_jobs",
+        "gender_female_share",
+        "gender_match_level",
+        "gender_match_level_label",
+        "gender_match_code",
+        "gender_match_label",
     ]
 
     with open("occupations.csv", "w", newline="", encoding="utf-8") as handle:
@@ -70,11 +79,13 @@ def main():
         trend_text = f"{trend:+.1f}%" if trend is not None else "n/a"
         pay = record.get("median_pay_annual")
         pay_text = "n/a" if pay is None else f"GBP {pay:,}"
+        female_share = record.get("gender_female_share")
+        gender_text = "n/a" if female_share is None else f"{female_share * 100:.1f}% women"
         print(
             f"  {record['soc_code']} {record['title']}: "
             f"{record['num_jobs_2024']:,} jobs, {trend_text}, "
             f"top industry={record['dominant_industry_code'] or '?'}, "
-            f"median pay={pay_text}"
+            f"median pay={pay_text}, gender={gender_text}"
         )
 
 

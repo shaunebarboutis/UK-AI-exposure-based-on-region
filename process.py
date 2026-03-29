@@ -1,10 +1,5 @@
 """
-Generate pages/<slug>.md from the active dataset.
-
-Supported flows:
-- UK ONS workbook flow: uses occupations.json plus the SOC 2020 description
-  workbook to generate Markdown occupation pages.
-- Legacy US flow: converts cached BLS HTML pages via parse_detail.py.
+Generate pages/<slug>.md for the UK occupation dataset.
 
 Usage:
     python process.py
@@ -18,7 +13,6 @@ import argparse
 import json
 import os
 
-from parse_detail import parse_ooh_page
 from uk_job_data import (
     DEFAULT_DESCRIPTION_WORKBOOK,
     SOC2020_DESCRIPTION_DOWNLOAD_URL,
@@ -26,19 +20,45 @@ from uk_job_data import (
     render_uk_markdown,
 )
 
+DATASET_ID = "uk-ons-aps"
 
-def load_occupations() -> list[dict]:
-    with open("occupations.json", encoding="utf-8") as handle:
+
+def load_occupations(path: str = "occupations.json") -> list[dict]:
+    if not os.path.exists(path):
+        raise SystemExit(
+            f"Missing occupations file: {path}\n"
+            "Run `python make_csv.py` first to build occupations.json."
+        )
+
+    with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 
 
-def detect_dataset(occupations: list[dict]) -> str:
+def validate_dataset(occupations: list[dict]) -> None:
     if not occupations:
-        return ""
-    return occupations[0].get("dataset", "")
+        raise SystemExit("occupations.json is empty.")
+
+    dataset = occupations[0].get("dataset", "")
+    if dataset and dataset != DATASET_ID:
+        raise SystemExit(
+            f"Unsupported dataset `{dataset}`.\n"
+            "This repository is configured for the UK ONS dataset only."
+        )
 
 
-def process_uk(occupations: list[dict], args: argparse.Namespace) -> None:
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate Markdown occupation pages")
+    parser.add_argument("--force", action="store_true", help="Re-process even if .md exists")
+    parser.add_argument(
+        "--description-workbook",
+        default=DEFAULT_DESCRIPTION_WORKBOOK,
+        help="Path to the ONS SOC 2020 description workbook.",
+    )
+    args = parser.parse_args()
+
+    occupations = load_occupations()
+    validate_dataset(occupations)
+
     if not os.path.exists(args.description_workbook):
         raise SystemExit(
             f"Missing UK description workbook: {args.description_workbook}\n"
@@ -70,64 +90,12 @@ def process_uk(occupations: list[dict], args: argparse.Namespace) -> None:
         processed += 1
 
     total_md = len([name for name in os.listdir("pages") if name.endswith(".md")])
-    print(f"Dataset: uk-ons-aps")
+    print(f"Dataset: {DATASET_ID}")
     print(
         f"Processed: {processed}, Skipped (cached): {skipped}, "
         f"Missing descriptions: {missing_descriptions}"
     )
     print(f"Total Markdown files: {total_md}")
-
-
-def process_legacy_us(occupations: list[dict], args: argparse.Namespace) -> None:
-    os.makedirs("pages", exist_ok=True)
-
-    processed = 0
-    skipped = 0
-    missing = 0
-
-    for occupation in occupations:
-        slug = occupation["slug"]
-        html_path = f"html/{slug}.html"
-        md_path = f"pages/{slug}.md"
-
-        if not os.path.exists(html_path):
-            missing += 1
-            continue
-
-        if not args.force and os.path.exists(md_path):
-            skipped += 1
-            continue
-
-        markdown = parse_ooh_page(html_path)
-        with open(md_path, "w", encoding="utf-8") as handle:
-            handle.write(markdown)
-        processed += 1
-
-    total_html = len([name for name in os.listdir("html") if name.endswith(".html")])
-    total_md = len([name for name in os.listdir("pages") if name.endswith(".md")])
-    print(f"Dataset: legacy-us")
-    print(f"Processed: {processed}, Skipped (cached): {skipped}, Missing HTML: {missing}")
-    print(f"Total: {total_html} HTML files, {total_md} Markdown files")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Generate Markdown occupation pages")
-    parser.add_argument("--force", action="store_true", help="Re-process even if .md exists")
-    parser.add_argument(
-        "--description-workbook",
-        default=DEFAULT_DESCRIPTION_WORKBOOK,
-        help="Path to the ONS SOC 2020 description workbook for the UK flow.",
-    )
-    args = parser.parse_args()
-
-    occupations = load_occupations()
-    dataset = detect_dataset(occupations)
-
-    if dataset == "uk-ons-aps":
-        process_uk(occupations, args)
-        return
-
-    process_legacy_us(occupations, args)
 
 
 if __name__ == "__main__":

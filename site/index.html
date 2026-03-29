@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -17,7 +17,7 @@
       </div>
       <div class="hero-links">
         <a href="https://www.ons.gov.uk/" target="_blank" rel="noreferrer">ONS</a>
-        <a href="https://github.com/karpathy/jobs" target="_blank" rel="noreferrer">Original repo</a>
+        <a href="https://github.com/shaunebarboutis/UK-AI-exposure-based-on-region" target="_blank" rel="noreferrer">GitHub repo</a>
       </div>
     </div>
 
@@ -46,7 +46,7 @@
     <input
       type="text"
       id="searchInput"
-      placeholder="Search occupations by title, SOC code, or industry…  ( / )"
+      placeholder="Search occupations by title, SOC code, or industry...  ( / )"
       autocomplete="off"
       spellcheck="false"
     >
@@ -95,6 +95,12 @@
       <div id="dpIndustries"></div>
     </section>
 
+    <section class="dp-section" id="dpGenderSection">
+      <h3>Gender Balance <span id="dpGenderScore"></span></h3>
+      <div id="dpGender"></div>
+      <p id="dpGenderNote"></p>
+    </section>
+
     <section class="dp-section" id="dpAiSection">
       <h3>AI Exposure <span id="dpAiScore"></span></h3>
       <p id="dpAiRationale"></p>
@@ -111,3 +117,4 @@
 <script src="ui.js"></script>
 </body>
 </html>
+

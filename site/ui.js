@@ -1,4 +1,4 @@
-/* ── App state ─────────────────────────────────────────── */
+﻿/* â”€â”€ App state â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 const App = {
   payload: null,
@@ -44,6 +44,12 @@ const MODES = {
     high: "Higher pay",
     metric: (d) => d.pay,
   },
+  gender: {
+    label: "Gender Balance",
+    low: "More men",
+    high: "More women",
+    metric: (d) => d.female_share,
+  },
   regional: {
     label: "Regional Employment",
     low: "Below UK mix",
@@ -66,7 +72,7 @@ const MODES = {
 
 const tooltip = document.getElementById("tooltip");
 
-/* ── Formatters ────────────────────────────────────────── */
+/* â”€â”€ Formatters â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function formatNumber(n) {
   return new Intl.NumberFormat("en-GB").format(n || 0);
@@ -88,6 +94,26 @@ function formatPct(n, digits = 1) {
 function formatShare(v) {
   if (v == null) return "\u2014";
   return `${v.toFixed(1)}%`;
+}
+
+function formatGenderShare(v) {
+  if (v == null) return "\u2014";
+  return `${v.toFixed(1)}% women`;
+}
+
+function getGenderContext(record) {
+  if (!record.gender_match_level_label) return "";
+  const parts = [record.gender_match_level_label];
+  if (record.gender_match_level !== "soc4" && record.gender_match_code) {
+    parts.push(record.gender_match_code);
+  }
+  if (record.gender_match_label) {
+    parts.push(record.gender_match_label);
+  }
+  if (record.gender_source_year) {
+    parts.push(`APS ${record.gender_source_year}`);
+  }
+  return parts.join(" | ");
 }
 
 function formatMoney(n) {
@@ -128,7 +154,7 @@ function joinLabels(labels) {
   return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
 }
 
-/* ── Summary panel ─────────────────────────────────────── */
+/* â”€â”€ Summary panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function buildSummary(meta) {
   const summary = [
@@ -163,14 +189,14 @@ function buildSummary(meta) {
   `).join("");
 }
 
-/* ── Notes panel ───────────────────────────────────────── */
+/* â”€â”€ Notes panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function buildNotes(meta) {
   const notes = meta.notes || [];
   document.getElementById("notesList").innerHTML = notes.map(note => `<li>${note}</li>`).join("");
 }
 
-/* ── Mode buttons ──────────────────────────────────────── */
+/* â”€â”€ Mode buttons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function buildModeButtons(meta) {
   const buttons = meta.available_layers.map((mode, index) => `
@@ -213,7 +239,7 @@ function renderLayerOptions(meta) {
   });
 }
 
-/* ── Stats helpers ─────────────────────────────────────── */
+/* â”€â”€ Stats helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function weightedAverage(records, field) {
   let weighted = 0, total = 0;
@@ -261,7 +287,7 @@ function lowestByValue(records, getValue, minJobs = 0) {
     .sort((a, b) => (getValue(a) - getValue(b)) || ((b.jobs || 0) - (a.jobs || 0)))[0] || null;
 }
 
-/* ── Stats panel ───────────────────────────────────────── */
+/* â”€â”€ Stats panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function buildStats() {
   const meta = App.payload.meta;
@@ -299,6 +325,26 @@ function buildStats() {
       { label: "Lower-pay jobs", value: `${((modestPayJobs / meta.total_jobs) * 100).toFixed(0)}%`, sub: `${formatJobs(modestPayJobs)} in occupations below \u00a330k median pay` },
       { label: "Highest-paid large role", value: highest ? highest.title : "\u2014", sub: highest ? `${formatMoneyCompact(highest.pay)} \u00b7 ${formatJobs(highest.jobs)}` : "\u2014" },
       { label: "Lowest-paid large role", value: lowest ? lowest.title : "\u2014", sub: lowest ? `${formatMoneyCompact(lowest.pay)} \u00b7 ${formatJobs(lowest.jobs)}` : "\u2014" },
+    ];
+  } else if (App.colorMode === "gender") {
+    const covered = data.filter(d => d.female_share != null);
+    const coverageJobs = covered.reduce((sum, d) => sum + (d.jobs || 0), 0);
+    const exactJobs = data.reduce((sum, d) => sum + ((d.gender_match_level === "soc4") ? (d.jobs || 0) : 0), 0);
+    const soc3Jobs = data.reduce((sum, d) => sum + ((d.gender_match_level === "soc3") ? (d.jobs || 0) : 0), 0);
+    const soc1Jobs = data.reduce((sum, d) => sum + ((d.gender_match_level === "soc1") ? (d.jobs || 0) : 0), 0);
+    const avg = weightedAverage(covered, "female_share");
+    const womenMajorityJobs = data.reduce((sum, d) => sum + ((d.female_share != null && d.female_share > 50) ? (d.jobs || 0) : 0), 0);
+    const menMajorityJobs = data.reduce((sum, d) => sum + ((d.female_share != null && d.female_share < 50) ? (d.jobs || 0) : 0), 0);
+    const highest = highestBy(data, "female_share", 20_000);
+    const lowest = lowestBy(data, "female_share", 20_000);
+
+    cards = [
+      { label: "Mapped jobs", value: `${((coverageJobs / meta.total_jobs) * 100).toFixed(0)}%`, sub: `${((exactJobs / meta.total_jobs) * 100).toFixed(0)}% exact code | ${((soc3Jobs / meta.total_jobs) * 100).toFixed(0)}% 3-digit | ${((soc1Jobs / meta.total_jobs) * 100).toFixed(0)}% major-group` },
+      { label: "Avg female share", value: formatGenderShare(avg), sub: `Job-weighted APS ${meta.gender_year || "latest"} gender mix`, color: colorGender(avg, 1) },
+      { label: "Women-majority jobs", value: `${((womenMajorityJobs / meta.total_jobs) * 100).toFixed(0)}%`, sub: `${formatJobs(womenMajorityJobs)} in occupations above 50% women` },
+      { label: "Men-majority jobs", value: `${((menMajorityJobs / meta.total_jobs) * 100).toFixed(0)}%`, sub: `${formatJobs(menMajorityJobs)} in occupations below 50% women` },
+      { label: "Most female-skewed large role", value: highest ? highest.title : "\u2014", sub: highest ? `${formatGenderShare(highest.female_share)} | ${highest.gender_match_level_label || "Gender overlay"}` : "\u2014" },
+      { label: "Most male-skewed large role", value: lowest ? lowest.title : "\u2014", sub: lowest ? `${formatGenderShare(lowest.female_share)} | ${lowest.gender_match_level_label || "Gender overlay"}` : "\u2014" },
     ];
   } else if (App.colorMode === "regional") {
     const region = App.selectedRegion || meta.default_region || "Selected region";
@@ -364,14 +410,16 @@ function buildStats() {
       ? "Colour shows recent reported employment change between 2021 and 2024. Area shows 2024 reported employment."
       : App.colorMode === "pay"
         ? "Colour shows 2024 median annual pay from ASHE Table 14. Area still shows 2024 reported employment."
-        : App.colorMode === "regional"
-          ? `Colour shows how over- or under-represented each tile's parent 3-digit SOC group is in ${App.selectedRegion || meta.default_region} relative to the UK mix. Area still shows 2024 reported employment.`
+        : App.colorMode === "gender"
+          ? `Colour shows female share from the APS ${meta.gender_year || "latest"} occupation-by-sex tables. Because the source is SOC2010-based, tiles use exact 4-digit matches where codes survive, otherwise 3-digit or major-group fallback. Area still shows 2024 reported employment.`
+          : App.colorMode === "regional"
+            ? `Colour shows how over- or under-represented each tile's parent 3-digit SOC group is in ${App.selectedRegion || meta.default_region} relative to the UK mix. Area still shows 2024 reported employment.`
       : App.colorMode === "concentration"
         ? "Colour shows how concentrated each occupation is in its largest industry. Area still shows 2024 reported employment."
         : "Colour shows the LLM-scored AI exposure layer. Area still shows 2024 reported employment.";
 }
 
-/* ── Legend ─────────────────────────────────────────────── */
+/* â”€â”€ Legend â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function drawLegend() {
   const legendCanvas = document.getElementById("legendCanvas");
@@ -387,6 +435,8 @@ function drawLegend() {
     } else if (App.colorMode === "pay") {
       const bounds = getPayBounds();
       fill = colorPay(bounds.min + (bounds.max - bounds.min) * t, 1);
+    } else if (App.colorMode === "gender") {
+      fill = colorGender(t * 100, 1);
     } else if (App.colorMode === "regional") {
       const maxDeviation = getRegionalMaxDeviation();
       fill = colorRegional(2 ** ((t * 2 - 1) * maxDeviation), 1);
@@ -403,7 +453,7 @@ function drawLegend() {
   document.getElementById("legendHigh").textContent = MODES[App.colorMode].high;
 }
 
-/* ── Tooltip ───────────────────────────────────────────── */
+/* â”€â”€ Tooltip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function showTooltip(record, x, y) {
   const regionalJobs = getRegionalJobs(record);
@@ -414,6 +464,10 @@ function showTooltip(record, x, y) {
     <span class="label">Reported jobs</span><span class="value">${formatNumber(record.jobs || 0)}</span>
     <span class="label">Median pay</span><span class="value">${formatMoney(record.pay)}</span>
     <span class="label">2021\u21922024 trend</span><span class="value">${formatPct(record.trend)}</span>
+    <span class="label">Gender balance</span><span class="value">${formatGenderShare(record.female_share)}</span>
+    <span class="label">Women in source</span><span class="value">${record.female_jobs == null ? "\u2014" : formatNumber(record.female_jobs)}</span>
+    <span class="label">Men in source</span><span class="value">${record.male_jobs == null ? "\u2014" : formatNumber(record.male_jobs)}</span>
+    <span class="label">Gender basis</span><span class="value">${record.gender_match_level_label || "\u2014"}</span>
     <span class="label">Top industry</span><span class="value">${record.dominant_industry || "\u2014"}</span>
     <span class="label">Top-industry share</span><span class="value">${formatShare(record.concentration)}</span>
     <span class="label">${App.selectedRegion || "Region"} index</span><span class="value">${formatRegionalIndex(regionalIndex)}</span>
@@ -429,10 +483,13 @@ function showTooltip(record, x, y) {
   const rationale = record.exposure_rationale
     ? `AI rationale:<br>${record.exposure_rationale}`
     : "";
+  const genderContext = record.female_share != null
+    ? `Gender mapping:<br><strong>${getGenderContext(record)}</strong>`
+    : "";
   const regionalContext = record.minor_group_code
     ? `Regional mapping:<br><strong>${record.minor_group_code}</strong> ${record.minor_group_label || "Parent 3-digit SOC group"}`
     : "";
-  tooltip.querySelector(".tt-top").innerHTML = [regionalContext, rationale, top ? `Top industries:<br>${top}` : ""]
+  tooltip.querySelector(".tt-top").innerHTML = [genderContext, regionalContext, rationale, top ? `Top industries:<br>${top}` : ""]
     .filter(Boolean)
     .join("<br><br>") || "No reported industry breakdown";
 
@@ -457,7 +514,7 @@ function hideTooltip() {
   tooltip.classList.remove("visible");
 }
 
-/* ── Search ────────────────────────────────────────────── */
+/* â”€â”€ Search â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function initSearch() {
   const input = document.getElementById("searchInput");
@@ -467,7 +524,7 @@ function initSearch() {
 
   /* Shorter placeholder on mobile */
   if (window.innerWidth <= 500) {
-    input.placeholder = "Search occupations…  ( / )";
+    input.placeholder = "Search occupations...  ( / )";
   }
 
   let debounceTimer = null;
@@ -522,7 +579,7 @@ function initSearch() {
   });
 }
 
-/* ── Mode switching ────────────────────────────────────── */
+/* â”€â”€ Mode switching â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function setMode(nextMode) {
   App.colorMode = nextMode;
@@ -535,7 +592,7 @@ function setMode(nextMode) {
   redraw();
 }
 
-/* ── Initialisation ────────────────────────────────────── */
+/* â”€â”€ Initialisation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 function initializeUI() {
   const meta = App.payload.meta;
@@ -557,7 +614,7 @@ function initializeUI() {
   redraw();
 }
 
-/* ── Detail panel ──────────────────────────────────────── */
+/* â”€â”€ Detail panel â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 const detailPanel = document.getElementById("detailPanel");
 const detailBackdrop = document.getElementById("detailBackdrop");
@@ -574,8 +631,9 @@ function openDetail(record) {
   const metrics = [
     { label: "Reported jobs", value: formatNumber(record.jobs || 0) },
     { label: "Median pay", value: formatMoney(record.pay) },
-    { label: "Trend 21→24", value: formatPct(record.trend) },
-    { label: "AI exposure", value: record.exposure != null ? `${record.exposure}/10` : "—" },
+    { label: "Trend 21->24", value: formatPct(record.trend) },
+    { label: "Women", value: formatGenderShare(record.female_share) },
+    { label: "AI exposure", value: record.exposure != null ? `${record.exposure}/10` : "\u2014" },
   ];
   document.getElementById("dpMetrics").innerHTML = metrics.map(m => `
     <div class="dp-metric">
@@ -584,7 +642,7 @@ function openDetail(record) {
     </div>
   `).join("");
 
-  /* Sparkline – 4-bar chart for yearly employment */
+  /* Sparkline - 4-bar chart for yearly employment */
   drawSparkline(record);
 
   /* Top industries */
@@ -593,17 +651,40 @@ function openDetail(record) {
   document.getElementById("dpIndustries").innerHTML = industries.length
     ? industries.map(ind => {
         const pct = maxIndustryJobs ? ((ind.jobs || 0) / maxIndustryJobs) * 100 : 0;
-        const share = record.jobs ? (((ind.jobs || 0) / record.jobs) * 100).toFixed(1) : "—";
+        const share = record.jobs ? `${(((ind.jobs || 0) / record.jobs) * 100).toFixed(1)}%` : "\u2014";
         return `
           <div class="dp-bar-row">
             <div class="dp-bar-label">${ind.label || ind.code}</div>
             <div class="dp-bar-track">
               <div class="dp-bar-fill" style="width:${pct}%"></div>
             </div>
-            <div class="dp-bar-value">${share}%</div>
+            <div class="dp-bar-value">${share}</div>
           </div>`;
       }).join("")
     : "<p style='color:var(--muted)'>No industry breakdown available</p>";
+
+  /* Gender balance */
+  const genderSection = document.getElementById("dpGenderSection");
+  if (record.female_share != null) {
+    genderSection.style.display = "";
+    const maleShare = Math.max(0, 100 - record.female_share);
+    document.getElementById("dpGenderScore").textContent = formatGenderShare(record.female_share);
+    document.getElementById("dpGender").innerHTML = [
+      { label: "Women", share: record.female_share, value: record.female_jobs, color: colorGender(100, 0.9) },
+      { label: "Men", share: maleShare, value: record.male_jobs, color: colorGender(0, 0.9) },
+    ].map(item => `
+      <div class="dp-bar-row">
+        <div class="dp-bar-label">${item.label}</div>
+        <div class="dp-bar-track">
+          <div class="dp-bar-fill" style="width:${item.share}%;background:${item.color}"></div>
+        </div>
+        <div class="dp-bar-value">${item.value == null ? "\u2014" : formatJobs(item.value)}</div>
+      </div>
+    `).join("");
+    document.getElementById("dpGenderNote").textContent = getGenderContext(record) || `APS ${record.gender_source_year || "latest"} gender overlay`;
+  } else {
+    genderSection.style.display = "none";
+  }
 
   /* AI exposure */
   const aiSection = document.getElementById("dpAiSection");
@@ -708,7 +789,7 @@ function drawSparkline(record) {
   });
 }
 
-/* ── Event listeners ───────────────────────────────────── */
+/* â”€â”€ Event listeners â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 const isTouchDevice = () => window.matchMedia("(pointer: coarse)").matches;
 
@@ -757,7 +838,7 @@ window.addEventListener("resize", () => {
   redraw();
 });
 
-/* ── Data fetch ────────────────────────────────────────── */
+/* â”€â”€ Data fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 fetch("data.json")
   .then(response => response.json())
@@ -787,3 +868,4 @@ fetch("data.json")
   .catch(error => {
     document.getElementById("heroText").textContent = `Failed to load data.json: ${error}`;
   });
+

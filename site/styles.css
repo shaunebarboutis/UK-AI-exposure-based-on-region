@@ -709,7 +709,8 @@ a {
   color: var(--muted);
 }
 
-#dpAiRationale {
+#dpAiRationale,
+#dpGenderNote {
   margin: 0;
   padding: 12px 14px;
   border-radius: 12px;
@@ -718,6 +719,10 @@ a {
   font-size: 14px;
   line-height: 1.6;
   color: var(--ink);
+}
+
+#dpGenderNote {
+  margin-top: 12px;
 }
 
 .dp-regional-row {

@@ -47,6 +47,7 @@ def build_meta(dataset: str, records: list[dict]) -> dict:
     visible_records = [record for record in records if (record["jobs"] or 0) > 0]
     total_jobs = sum(record["jobs"] or 0 for record in visible_records)
     available_regions = collect_regions(visible_records)
+    gender_years = sorted({record.get("gender_source_year") for record in visible_records if record.get("gender_source_year")})
     base = {
         "dataset": dataset,
         "occupation_count": len(visible_records),
@@ -54,6 +55,7 @@ def build_meta(dataset: str, records: list[dict]) -> dict:
         "available_layers": [],
         "available_regions": available_regions,
         "default_region": "London" if "London" in available_regions else (available_regions[0] if available_regions else ""),
+        "gender_year": gender_years[-1] if gender_years else None,
     }
 
     if dataset == "uk-ons-aps":
@@ -62,13 +64,14 @@ def build_meta(dataset: str, records: list[dict]) -> dict:
                 "title": "UK Job Market Visualizer",
                 "geography": "United Kingdom",
                 "source_name": "Office for National Statistics Annual Population Survey",
-                "source_detail": "Employment by 4-digit SOC 2020 occupation and 1-digit industry, with ASHE pay and Nomis regional overlays",
+                "source_detail": "Employment by 4-digit SOC 2020 occupation and 1-digit industry, with ASHE pay, APS gender, and Nomis regional overlays",
                 "current_year": 2024,
                 "trend_period": "2021-2024",
                 "currency": "GBP",
                 "notes": [
                     "Uses the 2024 reported employment count for each 4-digit SOC occupation.",
                     "Median Pay uses ASHE Table 14 annual gross pay for 2024 at 4-digit SOC 2020 level.",
+                    "Gender Balance uses the latest local APS sex-by-occupation workbook. Because the source is SOC2010-based, tiles use exact 4-digit matches where codes survive, otherwise a 3-digit or major-group fallback.",
                     "Regional Employment maps each 4-digit tile to its parent 3-digit SOC group using Nomis APS counts for Jan 2024-Dec 2024. Colour shows how over- or under-represented that parent group is in the selected region relative to the UK mix.",
                     "Occupation totals are lower-bound sums of reported industry cells; ONS suppressed '*' cells are excluded from the total.",
                     "AI exposure scores are based on the 2023 paper 'The Future of Skills: Employment in 2030' by Pearson and Nesta.",
@@ -79,6 +82,8 @@ def build_meta(dataset: str, records: list[dict]) -> dict:
             base["available_layers"].append("trend")
         if has_any(records, "pay"):
             base["available_layers"].append("pay")
+        if has_any(records, "female_share"):
+            base["available_layers"].append("gender")
         if has_any(records, "regional_lq"):
             base["available_layers"].append("regional")
         if has_any(records, "concentration"):
@@ -160,6 +165,15 @@ def main():
                 "top_industries": occ.get("top_industries_2024", []),
                 "industry_breakdown": occ.get("industry_breakdown_2024", []),
                 "pay": parse_int(row.get("median_pay_annual")),
+                "female_share": round(parse_float(row.get("gender_female_share")) * 100, 1) if parse_float(row.get("gender_female_share")) is not None else None,
+                "female_jobs": parse_int(row.get("gender_female_jobs")),
+                "male_jobs": parse_int(row.get("gender_male_jobs")),
+                "gender_total_jobs": parse_int(row.get("gender_total_jobs")),
+                "gender_match_level": row.get("gender_match_level", ""),
+                "gender_match_level_label": row.get("gender_match_level_label", ""),
+                "gender_match_code": row.get("gender_match_code", ""),
+                "gender_match_label": row.get("gender_match_label", ""),
+                "gender_source_year": parse_int(row.get("gender_source_year")),
                 "regional_jobs": occ.get("regional_parent_jobs_2024", {}),
                 "regional_lq": occ.get("regional_parent_lq_2024", {}),
                 "outlook": parse_int(row.get("outlook_pct")),

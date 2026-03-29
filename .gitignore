@@ -1,6 +1,7 @@
 # Python-generated files
 __pycache__/
 *.py[oc]
+.pytest_cache/
 build/
 dist/
 wheels/
@@ -12,8 +13,19 @@ wheels/
 # Secrets
 .env
 
+# Local raw datasets and legacy scrape artifacts
+Data/Raw/
+legacy/
+
 # Parsed markdown (reproducible via process.py)
 pages/
+
+# Local analysis and experiment outputs
+occupations_analysis.csv
+occupations_master.csv
+scores.*.json
+compare_scores.py
+export_combined_csv.py
 
 # Embeddings (unused in final visualization)
 embed.py

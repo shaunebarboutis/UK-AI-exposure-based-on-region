@@ -13,6 +13,10 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function lerp(a, b, t) {
+  return Math.round(a + (b - a) * t);
+}
+
 /* ── Colour functions ──────────────────────────────────── */
 
 /*
@@ -71,6 +75,24 @@ function colorPay(value, alpha = 1) {
   return greenRedCSS(t, alpha);
 }
 
+function colorGender(value, alpha = 1) {
+  if (value == null) return `rgba(120, 120, 120, ${alpha})`;
+  const t = clamp(value / 100, 0, 1);
+  let r, g, b;
+  if (t < 0.5) {
+    const s = t / 0.5;
+    r = lerp(176, 236, s);
+    g = lerp(96, 224, s);
+    b = lerp(70, 205, s);
+  } else {
+    const s = (t - 0.5) / 0.5;
+    r = lerp(236, 36, s);
+    g = lerp(224, 124, s);
+    b = lerp(205, 129, s);
+  }
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function getRegionalMaxDeviation() {
   const deviations = App.data
     .map(record => getRegionalValue(record))
@@ -103,6 +125,7 @@ function colorExposure(value, alpha = 1) {
 function fillColor(record, alpha = 1) {
   if (App.colorMode === "trend") return colorTrend(record.trend, alpha);
   if (App.colorMode === "pay") return colorPay(record.pay, alpha);
+  if (App.colorMode === "gender") return colorGender(record.female_share, alpha);
   if (App.colorMode === "regional") return colorRegional(getRegionalValue(record), alpha);
   if (App.colorMode === "concentration") return colorConcentration(record.concentration, alpha);
   return colorExposure(record.exposure, alpha);
@@ -111,6 +134,7 @@ function fillColor(record, alpha = 1) {
 function metricLabel(record) {
   if (App.colorMode === "trend") return formatPct(record.trend);
   if (App.colorMode === "pay") return formatMoneyCompact(record.pay);
+  if (App.colorMode === "gender") return record.female_share != null ? `${Math.round(record.female_share)}% W` : "\u2014";
   if (App.colorMode === "regional") return formatRegionalIndex(getRegionalValue(record));
   if (App.colorMode === "concentration") return formatShare(record.concentration);
   return record.exposure != null ? `${record.exposure}/10` : "\u2014";

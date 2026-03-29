@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from openpyxl import load_workbook
+import xlrd
 
 DEFAULT_WORKBOOK = "employmentby4digitsoc1digitindustryatosuk20212024final.xlsx"
 DEFAULT_DESCRIPTION_WORKBOOK = "soc2020_unit_groups.xlsx"
@@ -16,6 +17,7 @@ DEFAULT_PAY_WORKBOOK = (
     "PROV - Occupation SOC20 (4) Table 14.7a   Annual pay - Gross 2024.xlsx"
 )
 DEFAULT_REGIONAL_CSV = "Data/Raw/regional/731911681617723.csv"
+DEFAULT_GENDER_DIR = "Data/Raw/gender"
 SOC2020_DESCRIPTION_DOWNLOAD_URL = (
     "https://www.ons.gov.uk/file?uri=%2Fmethodology%2Fclassificationsandstandards"
     "%2Fstandardoccupationalclassificationsoc%2Fsoc2020%2Fsoc2020volume1structure"
@@ -27,6 +29,7 @@ DATASET_ID = "uk-ons-aps"
 SOURCE_NAME = "Office for National Statistics Annual Population Survey"
 PAY_SOURCE_NAME = "Office for National Statistics Annual Survey of Hours and Earnings Table 14"
 REGIONAL_SOURCE_NAME = "Nomis Annual Population Survey regional occupation (SOC2020)"
+GENDER_SOURCE_NAME = "Office for National Statistics Annual Population Survey occupation by sex"
 DESCRIPTION_SOURCE_NAME = (
     "Office for National Statistics SOC 2020 Volume 1: Structure and descriptions of unit groups"
 )
@@ -40,6 +43,11 @@ REGIONAL_METADATA_KEYS = {
     "Sex        :",
 }
 DEFAULT_REGION = "London"
+GENDER_MATCH_LEVEL_LABELS = {
+    "soc4": "Exact 4-digit code",
+    "soc3": "Parent 3-digit fallback",
+    "soc1": "Major-group fallback",
+}
 
 MAJOR_GROUP_LABELS = {
     "1": "Managers, directors and senior officials",
@@ -416,12 +424,204 @@ def load_uk_regional_metrics(
     }
 
 
+def _find_latest_gender_workbook(gender_dir: str = DEFAULT_GENDER_DIR) -> tuple[Path | None, int | None]:
+    directory = Path(gender_dir)
+    if not directory.exists():
+        return None, None
+
+    candidates: list[tuple[int, Path]] = []
+    for workbook_path in directory.glob("*.xls"):
+        match = re.search(r"(\d{4})", workbook_path.stem)
+        if not match:
+            continue
+        candidates.append((int(match.group(1)), workbook_path))
+
+    if not candidates:
+        return None, None
+
+    year, path = max(candidates, key=lambda item: (item[0], item[1].name.lower()))
+    return path, year
+
+
+def complete_gender_counts(
+    male_jobs: int | None,
+    female_jobs: int | None,
+    total_jobs: int | None,
+) -> tuple[int | None, int | None, int | None]:
+    if total_jobs is None and male_jobs is not None and female_jobs is not None:
+        total_jobs = male_jobs + female_jobs
+
+    if total_jobs is not None and female_jobs is None and male_jobs is not None and total_jobs >= male_jobs:
+        female_jobs = total_jobs - male_jobs
+    if total_jobs is not None and male_jobs is None and female_jobs is not None and total_jobs >= female_jobs:
+        male_jobs = total_jobs - female_jobs
+
+    if total_jobs is None and male_jobs is not None and female_jobs is not None:
+        total_jobs = male_jobs + female_jobs
+
+    return male_jobs, female_jobs, total_jobs
+
+
+def build_gender_stats(
+    male_jobs: int | None,
+    female_jobs: int | None,
+    total_jobs: int | None,
+) -> dict[str, int | float | None]:
+    male_jobs, female_jobs, total_jobs = complete_gender_counts(male_jobs, female_jobs, total_jobs)
+    female_share = None
+    if female_jobs is not None and total_jobs not in (None, 0):
+        female_share = round(female_jobs / total_jobs, 4)
+
+    return {
+        "male_jobs": male_jobs,
+        "female_jobs": female_jobs,
+        "total_jobs": total_jobs,
+        "female_share": female_share,
+    }
+
+
+def _accumulate_gender_bucket(bucket: dict[str, dict], code: str, stats: dict[str, int | float | None]) -> None:
+    if stats.get("female_share") is None:
+        return
+
+    entry = bucket.setdefault(
+        code,
+        {
+            "male_jobs": 0,
+            "female_jobs": 0,
+            "total_jobs": 0,
+            "female_share": None,
+        },
+    )
+    entry["male_jobs"] += int(stats.get("male_jobs") or 0)
+    entry["female_jobs"] += int(stats.get("female_jobs") or 0)
+    entry["total_jobs"] += int(stats.get("total_jobs") or 0)
+
+
+def _finalize_gender_bucket(bucket: dict[str, dict]) -> dict[str, dict]:
+    for entry in bucket.values():
+        total_jobs = entry.get("total_jobs") or 0
+        female_jobs = entry.get("female_jobs")
+        entry["female_share"] = round(female_jobs / total_jobs, 4) if female_jobs is not None and total_jobs else None
+    return bucket
+
+
+def load_uk_gender_metrics(gender_dir: str = DEFAULT_GENDER_DIR) -> dict[str, object]:
+    workbook_path, source_year = _find_latest_gender_workbook(gender_dir)
+    if workbook_path is None:
+        return {
+            "source_name": GENDER_SOURCE_NAME,
+            "source_file": "",
+            "source_year": None,
+            "soc4_metrics": {},
+            "soc3_metrics": {},
+            "soc1_metrics": {},
+        }
+
+    workbook = xlrd.open_workbook(workbook_path)
+    sheet = workbook.sheet_by_name("OCCUPATION")
+
+    uk_total_start = None
+    for col in range(sheet.ncols):
+        if clean_text(sheet.cell_value(7, col)) == "UK ALL Ages Total":
+            uk_total_start = col
+            break
+    if uk_total_start is None:
+        raise ValueError(f"Could not locate UK total columns in gender workbook {workbook_path.name}")
+
+    male_col = uk_total_start
+    female_col = uk_total_start + 1
+    total_col = uk_total_start + 2
+
+    soc4_metrics: dict[str, dict] = {}
+    for row_idx in range(9, sheet.nrows):
+        label = clean_text(sheet.cell_value(row_idx, 1))
+        match = re.match(r"^(\d{4})\b", label)
+        if not match:
+            continue
+
+        code = match.group(1)
+        stats = build_gender_stats(
+            parse_numeric_cell(sheet.cell_value(row_idx, male_col)),
+            parse_numeric_cell(sheet.cell_value(row_idx, female_col)),
+            parse_numeric_cell(sheet.cell_value(row_idx, total_col)),
+        )
+        if stats["female_share"] is None:
+            continue
+        soc4_metrics[code] = stats
+
+    soc3_metrics: dict[str, dict] = {}
+    soc1_metrics: dict[str, dict] = {}
+    for code, stats in soc4_metrics.items():
+        _accumulate_gender_bucket(soc3_metrics, code[:3], stats)
+        _accumulate_gender_bucket(soc1_metrics, code[:1], stats)
+
+    return {
+        "source_name": GENDER_SOURCE_NAME,
+        "source_file": workbook_path.name,
+        "source_year": source_year,
+        "soc4_metrics": soc4_metrics,
+        "soc3_metrics": _finalize_gender_bucket(soc3_metrics),
+        "soc1_metrics": _finalize_gender_bucket(soc1_metrics),
+    }
+
+
+def resolve_uk_gender_profile(
+    soc_code: str,
+    minor_group_code: str,
+    minor_group_label: str,
+    major_group_code: str,
+    major_group_label: str,
+    gender_metrics: dict[str, object],
+) -> dict[str, object]:
+    candidates = [
+        ("soc4", soc_code, ""),
+        ("soc3", minor_group_code, minor_group_label or f"{minor_group_code} parent group"),
+        ("soc1", major_group_code, major_group_label or f"Major group {major_group_code}"),
+    ]
+
+    mappings = {
+        "soc4": gender_metrics.get("soc4_metrics", {}),
+        "soc3": gender_metrics.get("soc3_metrics", {}),
+        "soc1": gender_metrics.get("soc1_metrics", {}),
+    }
+
+    for level, code, label in candidates:
+        stats = mappings[level].get(code)
+        if not stats or stats.get("female_share") is None:
+            continue
+        return {
+            "gender_source_year": gender_metrics.get("source_year"),
+            "gender_male_jobs": stats.get("male_jobs"),
+            "gender_female_jobs": stats.get("female_jobs"),
+            "gender_total_jobs": stats.get("total_jobs"),
+            "gender_female_share": stats.get("female_share"),
+            "gender_match_level": level,
+            "gender_match_level_label": GENDER_MATCH_LEVEL_LABELS[level],
+            "gender_match_code": code,
+            "gender_match_label": label,
+        }
+
+    return {
+        "gender_source_year": gender_metrics.get("source_year"),
+        "gender_male_jobs": None,
+        "gender_female_jobs": None,
+        "gender_total_jobs": None,
+        "gender_female_share": None,
+        "gender_match_level": "",
+        "gender_match_level_label": "",
+        "gender_match_code": "",
+        "gender_match_label": "",
+    }
+
+
 def load_uk_records(workbook_path: str = DEFAULT_WORKBOOK) -> list[dict]:
     workbook = load_workbook(workbook_path, data_only=True, read_only=True)
     columns = _industry_columns(workbook[YEARS[-1]])
     year_maps = {year: _load_year(workbook[year], columns) for year in YEARS}
     pay_map = load_uk_pay_map()
     regional_metrics = load_uk_regional_metrics()
+    gender_metrics = load_uk_gender_metrics()
 
     merged: list[dict] = []
     for soc_code in sorted({code for data in year_maps.values() for code in data}):
@@ -435,7 +635,16 @@ def load_uk_records(workbook_path: str = DEFAULT_WORKBOOK) -> list[dict]:
         major_group_code = soc_code[0]
         minor_group_code = soc_code[:3]
         category_label = MAJOR_GROUP_LABELS.get(major_group_code, "Other occupations")
+        minor_group_label = regional_metrics["soc3_labels"].get(minor_group_code, "")
         regional_parent = regional_metrics["soc3_metrics"].get(minor_group_code, {})
+        gender_profile = resolve_uk_gender_profile(
+            soc_code,
+            minor_group_code,
+            minor_group_label,
+            major_group_code,
+            category_label,
+            gender_metrics,
+        )
 
         merged.append(
             {
@@ -450,7 +659,7 @@ def load_uk_records(workbook_path: str = DEFAULT_WORKBOOK) -> list[dict]:
                 "major_group_code": major_group_code,
                 "major_group_label": category_label,
                 "minor_group_code": minor_group_code,
-                "minor_group_label": regional_metrics["soc3_labels"].get(minor_group_code, ""),
+                "minor_group_label": minor_group_label,
                 "soc_code": soc_code,
                 "num_jobs_2021": jobs_by_year["2021"],
                 "num_jobs_2022": jobs_by_year["2022"],
@@ -473,6 +682,15 @@ def load_uk_records(workbook_path: str = DEFAULT_WORKBOOK) -> list[dict]:
                 "industry_breakdown_2024": fallback["industry_breakdown"],
                 "top_industries_2024": fallback["top_industries"],
                 "median_pay_annual": pay_map.get(soc_code),
+                "gender_source_year": gender_profile["gender_source_year"],
+                "gender_male_jobs": gender_profile["gender_male_jobs"],
+                "gender_female_jobs": gender_profile["gender_female_jobs"],
+                "gender_total_jobs": gender_profile["gender_total_jobs"],
+                "gender_female_share": gender_profile["gender_female_share"],
+                "gender_match_level": gender_profile["gender_match_level"],
+                "gender_match_level_label": gender_profile["gender_match_level_label"],
+                "gender_match_code": gender_profile["gender_match_code"],
+                "gender_match_label": gender_profile["gender_match_label"],
                 "regional_parent_jobs_2024": regional_parent.get("jobs_by_area", {}),
                 "regional_parent_lq_2024": regional_parent.get("lq_by_area", {}),
             }

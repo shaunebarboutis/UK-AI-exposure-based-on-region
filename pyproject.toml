@@ -1,7 +1,7 @@
 [project]
-name = "jobs"
+name = "uk-ai-exposure-based-on-region"
 version = "0.1.0"
-description = "Add your description here"
+description = "UK occupation data pipeline and static site for regional AI-exposure analysis."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -10,4 +10,5 @@ dependencies = [
     "openpyxl>=3.1.5",
     "playwright>=1.58.0",
     "python-dotenv>=1.2.2",
+    "xlrd>=2.0.2",
 ]
